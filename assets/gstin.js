@@ -137,35 +137,6 @@
     });
   }
 
-  /* many at once */
-  var bulkRows = [];
-  function bulk() {
-    var txt = $('#gi-many', root).value, seen = {};
-    var toks = txt.toUpperCase().split(/[\s,;|]+/).map(function (s) { return s.replace(/[^0-9A-Z]/g, ''); }).filter(function (s) { return s.length >= 10; });
-    bulkRows = toks.map(function (g) { var r = analyse(g); r.dup = !!seen[g]; seen[g] = 1; return r; });
-    var ok = bulkRows.filter(function (r) { return r.ok; }).length;
-    var out = $('[data-gi-bulk]', root);
-    if (!bulkRows.length) { out.innerHTML = '<p class="soft">' + esc(t('gi.m.none')) + '</p>'; return; }
-    out.innerHTML = '<p><b>' + esc(t('gi.m.sum', { n: bulkRows.length, ok: ok, bad: bulkRows.length - ok })) + '</b></p>' +
-      '<div class="gt-scroll"><table class="gt-tbl gt-list"><thead><tr><th>#</th><th>GSTIN</th><th>' + esc(t('gi.m.res')) + '</th><th>' + esc(t('gi.p.state')) + '</th><th>PAN</th><th>' + esc(t('gf.holder')) + '</th></tr></thead><tbody>' +
-      bulkRows.map(function (r, i) {
-        return '<tr class="' + (r.ok ? '' : 'bad') + '"><td>' + (i + 1) + '</td><td class="mono" dir="ltr">' + esc(r.g) + '</td><td>' + (r.ok ? '✓ ' + esc(t('gi.m.ok')) : '✕ ' + esc(r.errs[0])) + (r.dup ? ' <span class="soft">(' + esc(t('gi.m.dup')) + ')</span>' : '') +
-          '</td><td>' + esc(r.stateName || '') + '</td><td class="mono">' + esc(r.idKind === 'pan' && r.id ? r.id : '') + '</td><td>' + esc(r.holder || '') + '</td></tr>';
-      }).join('') + '</tbody></table></div>' +
-      '<div class="row"><button type="button" class="btn" data-gi-csv>' + esc(t('gi.m.csv')) + '</button></div>';
-    $('[data-gi-csv]', out).onclick = csv;
-  }
-  function csv() {
-    var q = function (s) { s = String(s == null ? '' : s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    var lines = [['GSTIN', 'Result', 'State code', 'State', 'PAN', 'Registered as', 'Problem'].join(',')].concat(bulkRows.map(function (r) {
-      return [r.g, r.ok ? 'OK' : 'Wrong', r.state || '', r.stateName || '', r.idKind === 'pan' ? r.id || '' : '', r.holder || '', r.errs.join(' ')].map(q).join(',');
-    }));
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' }));
-    a.download = 'gstin-check-' + NS.today() + '.csv';
-    document.body.appendChild(a); a.click(); a.remove();
-  }
-
   /* the customers and suppliers already saved: any wrong GSTIN among them? */
   function loadSaved() {
     var box = $('[data-gi-saved]', root);
@@ -191,8 +162,8 @@
   }
 
   function render() {
-    var was = $('#gi-in', root), wasMany = $('#gi-many', root);
-    var keep = was ? was.value : '', keepMany = wasMany ? wasMany.value : '';
+    var was = $('#gi-in', root);
+    var keep = was ? was.value : '';
     root.innerHTML =
       '<div class="gt-grid">' +
       '<section class="gt-card" aria-labelledby="gi-h1"><h2 id="gi-h1">' + esc(t('gi.h.one')) + '</h2>' +
@@ -204,10 +175,9 @@
       '<button type="button" class="btn" data-gi="copy">' + esc(t('gi.copy')) + '</button><button type="button" class="btn" data-gi="share">' + esc(t('gi.share')) + '</button><button type="button" class="btn" data-gi="print">' + esc(t('gi.print')) + '</button></div>' +
       '<div class="gt-portal" data-gi-portal hidden aria-live="polite"></div>' +
       '</section>' +
-      '<section class="gt-card gt-noprint" aria-labelledby="gi-h2"><h2 id="gi-h2">' + esc(t('gi.h.many')) + '</h2><p class="soft">' + esc(t('gi.m.help')) + '</p>' +
-      '<label for="gi-many" class="gt-lbl">' + esc(t('gi.m.lbl')) + '</label><textarea id="gi-many" rows="5" dir="ltr" class="mono" spellcheck="false"></textarea>' +
-      '<div class="row"><button type="button" class="btn primary" data-gi="bulk">' + esc(t('gi.m.go')) + '</button></div><div data-gi-bulk aria-live="polite"></div></section>' +
       '</div>' +
+      /* byof-bulkcheck (28 Nov 2026): "Check a whole list" (bulkcheck.js) replaces the small "Check many at once" box: Excel/CSV or pasted, up to 5,000 */
+      '<div data-bulk-mount="gstin"></div>' +
       '<section class="gt-card gt-noprint" aria-labelledby="gi-h3"><h2 id="gi-h3">' + esc(t('gi.h.saved')) + '</h2><div data-gi-saved><div class="shim" style="height:80px"></div></div></section>';
     var inp = $('#gi-in', root);
     inp.addEventListener('input', showOne);
@@ -217,7 +187,6 @@
       var b = e.target.closest('button'); if (!b) return;
       if (b.hasAttribute('data-g')) { inp.value = b.getAttribute('data-g'); showOne(); return; }
       var a = b.getAttribute('data-gi'), g = (analyse(inp.value) || {}).g;
-      if (a === 'bulk') return bulk();
       if (!g) return;
       if (a === 'fetch') fetchDetails(g);
       else if (a === 'copy') { if (navigator.clipboard) navigator.clipboard.writeText(g).then(function () { NS.toast(t('gf.copied')); }); }
@@ -226,8 +195,7 @@
     });
     var q = new URLSearchParams(location.search).get('g');
     inp.value = keep || (q ? q.toUpperCase().slice(0, 20) : '');
-    $('#gi-many', root).value = keepMany;
-    if (keepMany) bulk();
+    if (NS.bulkMount) NS.bulkMount($('[data-bulk-mount]', root), 'gstin');
     drawRecent();
     showOne();
     NSStore.ready().then(loadSaved);
