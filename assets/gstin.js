@@ -39,6 +39,13 @@
     }
     var st = g.slice(0, 2), k14 = g[13], id = g.slice(2, 12), n13 = g[12];
     r.state = st; r.stateName = stateOf(st); r.id = id; r.k14 = k14;
+    /* audit 3 Dec: code 99 ("Other countries" in the GST master code list) is given to foreign suppliers of online services (OIDAR,
+       e.g. cloud or software bills): characters 3 to 12 are not a PAN there, only the check character can be tested */
+    if (st === '99') {
+      r.stateName = t('gi.st99'); r.idKind = 'nr'; r.foreign = true; r.kind = t('gi.k.nr');
+      r.want = checkChar(g); if (r.want !== g[14]) r.errs.push(t('gi.e.chk', { c: r.want, x: g[14] }));
+      r.ok = !r.errs.length; return r;
+    }
     if (!/^[0-9]{2}$/.test(st) || !r.stateName) r.errs.push(t('gi.e.state', { s: st }));
     else if (st === '25') r.warns.push(t('gi.w25'));
     if (k14 === 'D') {
@@ -83,7 +90,7 @@
     if (r.g.length === 15 && !/[^0-9A-Z]/.test(r.g)) {
       h += boxes(r.g) + '<table class="gt-tbl">' +
         rowHtml(t('gi.p.state'), '<b class="mono">' + esc(r.state) + '</b> · ' + esc(r.stateName || t('gi.unknown'))) +
-        rowHtml(r.idKind === 'tan' ? t('gi.p.tan') : 'PAN', '<b class="mono">' + esc(r.id) + '</b>', r.holder ? t('gf.holder') + ': ' + r.holder : '') +
+        (r.idKind === 'nr' ? rowHtml('ID', '<b class="mono">' + esc(r.id) + '</b>', r.kind) : rowHtml(r.idKind === 'tan' ? t('gi.p.tan') : 'PAN', '<b class="mono">' + esc(r.id) + '</b>', r.holder ? t('gf.holder') + ': ' + r.holder : '')) +
         rowHtml(t('gi.p.n13'), '<b class="mono">' + esc(r.g[12]) + '</b>', r.n13 === 1 ? t('gi.n13one') : r.n13 ? t('gi.n13', { n: r.n13 }) : '') +
         rowHtml(t('gi.p.k14'), '<b class="mono">' + esc(r.k14) + '</b>', r.kind) +
         rowHtml(t('gi.p.ck'), '<b class="mono">' + esc(r.g[14]) + '</b>', r.want === r.g[14] ? t('gi.ck.ok') : t('gi.ck.bad', { c: r.want })) +
