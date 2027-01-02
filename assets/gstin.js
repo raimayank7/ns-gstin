@@ -190,7 +190,7 @@
     inp.addEventListener('input', showOne);
     /* the box shows the GSTIN as it is checked: capitals, no spaces (round C) */
     inp.addEventListener('change', function () { var v = inp.value.toUpperCase().replace(/[\s-]/g, ''); if (v.length === 15 && v !== inp.value) { inp.value = v; showOne(); } });
-    root.addEventListener('click', function (e) {
+    root.onclick = function (e) {   /* replaced at each drawing: addEventListener handled every click twice */
       var b = e.target.closest('button'); if (!b) return;
       if (b.hasAttribute('data-g')) { inp.value = b.getAttribute('data-g'); showOne(); return; }
       var a = b.getAttribute('data-gi'), g = (analyse(inp.value) || {}).g;
@@ -199,7 +199,7 @@
       else if (a === 'copy') { if (navigator.clipboard) navigator.clipboard.writeText(g).then(function () { NS.toast(t('gf.copied')); }); }
       else if (a === 'share') { var tx = shareText(g); if (navigator.share) navigator.share({ title: 'GSTIN ' + g, text: tx }).catch(function () {}); else window.open('https://wa.me/?text=' + encodeURIComponent(tx), '_blank', 'noopener'); }
       else if (a === 'print') window.print();
-    });
+    };
     var q = new URLSearchParams(location.search).get('g');
     inp.value = keep || (q ? q.toUpperCase().slice(0, 20) : '');
     if (NS.bulkMount) NS.bulkMount($('[data-bulk-mount]', root), 'gstin');
